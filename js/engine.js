@@ -1,0 +1,78 @@
+// Shared pure tournament rules. This module is also embedded in backend/Code.gs.
+export const INITIAL_RP = 1000;
+export function roundName(size) { return ({2:'Final',4:'Semifinals',8:'Quarterfinals'})[size] || `Round of ${size}`; }
+export function matchPrefix(size) { return ({2:'F',4:'S',8:'Q'})[size] || `R${size}-`; }
+export function buildBracket(teams, rows=[]) {
+  const ordered = [...teams].filter(t=>t.id && t.name).sort((a,b)=>Number(a.seed)-Number(b.seed)||String(a.id).localeCompare(String(b.id)));
+  if(ordered.length<2) return [];
+  const size=2**Math.ceil(Math.log2(ordered.length));
+  const byes=size-ordered.length, slots=[]; let k=0;
+  // Consecutive seeds face each other, with one bye per first-round match until exhausted.
+  // Seed order is the draw order, not competitive ranking. Spread bye matches across halves.
+  const byePositions=new Set(Array.from({length:byes},(_,i)=>Math.floor(i*(size/2)/byes)));
+  for(let i=0;i<size/2;i++){slots.push(ordered[k++]?.id||null);slots.push(byePositions.has(i)?null:(ordered[k++]?.id||null));}
+  const rounds=[], input=new Map(rows.map(r=>[String(r.id),r]));
+  for(let n=size,ri=0;n>=2;n/=2,ri++){
+    const matches=[];
+    for(let i=0;i<n/2;i++){
+      const id=matchPrefix(n)+(i+1), raw=input.get(id)||{}, previous=rounds[ri-1]?.matches;
+      const sources=ri?[previous[2*i].id,previous[2*i+1].id]:[];
+      const a=ri?previous[2*i].winner:slots[2*i], b=ri?previous[2*i+1].winner:slots[2*i+1];
+      let status=['live','completed'].includes(String(raw.status).toLowerCase())?String(raw.status).toLowerCase():'upcoming';
+      const validScore=x=>x!==''&&x!==null&&x!==undefined&&Number.isInteger(Number(x))&&Number(x)>=0;
+      const sa=validScore(raw.scoreA)?Number(raw.scoreA):null, sb=validScore(raw.scoreB)?Number(raw.scoreB):null;
+      const autoBye=ri===0&&Boolean(a)!==Boolean(b);
+      if(!a||!b||status==='completed'&&(sa===null||sb===null||sa===sb)) status='upcoming';
+      if(autoBye) status='bye';
+      const winner=autoBye?(a||b):status==='completed'?(sa>sb?a:b):null;
+      matches.push({id,round:ri,roundName:roundName(n),a:a||null,b:b||null,sources,winner,status,scoreA:a&&b?sa:null,scoreB:a&&b?sb:null,court:Number(raw.court)||((i%2)+1),start:raw.start||''});
+    }
+    rounds.push({name:roundName(n),matches});
+  }
+  return rounds;
+}
+export function matchesOf(rounds){return rounds.flatMap(r=>r.matches);}
+export function isOpen(match, now=Date.now()) {return !!(match&&match.a&&match.b&&match.status==='upcoming'&&Number.isFinite(Date.parse(match.start))&&now<Date.parse(match.start));}
+export function validPick(p,m){return !!m&&((p.teamA===m.a&&p.teamB===m.b)||(p.teamA===m.b&&p.teamB===m.a))&&(p.teamId===m.a||p.teamId===m.b);}
+export function oddsFor(match, predictions){
+  if(!match?.a||!match?.b)return {};
+  const picks=predictions.filter(p=>p.matchId===match.id&&validPick(p,match));
+  const total=picks.length+4; // two prior picks per side, avoids infinite odds
+  return Object.fromEntries([match.a,match.b].map(id=>[id,Math.round(Math.min(5,Math.max(1.15,total/(picks.filter(p=>p.teamId===id).length+2)))*100)/100]));
+}
+export function outcome(p,match){
+  if(!validPick(p,match))return 'void';
+  if(match.status!=='completed')return 'pending';
+  return match.winner===p.teamId?'won':'lost';
+}
+export function balanceFor(userId,predictions,matches){
+  return predictions.filter(p=>p.userId===userId).reduce((rp,p)=>{
+    const status=outcome(p,matches.find(m=>m.id===p.matchId));
+    return rp+(status==='void'?0:-Number(p.stake)+(status==='won'?Math.floor(Number(p.stake)*Number(p.multiplier)):0));
+  },INITIAL_RP);
+}
+export function teamStats(teams,matches,predictions){
+  return teams.map(t=>{
+    const played=matches.filter(m=>m.status==='completed'&&(m.a===t.id||m.b===t.id));
+    const wins=played.filter(m=>m.winner===t.id).length;
+    const scored=played.reduce((s,m)=>s+(m.a===t.id?m.scoreA:m.scoreB),0), conceded=played.reduce((s,m)=>s+(m.a===t.id?m.scoreB:m.scoreA),0);
+    const popularity=predictions.filter(p=>p.teamId===t.id&&validPick(p,matches.find(m=>m.id===p.matchId))).length;
+    return {...t,wins,losses:played.length-wins,scored,conceded,diff:scored-conceded,popularity,next:matches.find(m=>['upcoming','live'].includes(m.status)&&(m.a===t.id||m.b===t.id))||null};
+  });
+}
+export function makeState(data,userId='',now=Date.now()){
+  const rounds=buildBracket(data.teams,data.matches),matches=matchesOf(rounds),predictions=data.predictions||[],users=data.users||[];
+  return {rounds,matches:matches.map(m=>({...m,odds:oddsFor(m,predictions),open:isOpen(m,now)})),teams:teamStats(data.teams,matches,predictions),rankings:users.map(u=>({nickname:u.nickname,rp:balanceFor(u.id,predictions,matches)})).sort((a,b)=>b.rp-a.rp||a.nickname.localeCompare(b.nickname)),me:users.some(u=>u.id===userId)?{nickname:users.find(u=>u.id===userId).nickname,rp:balanceFor(userId,predictions,matches),picks:predictions.filter(p=>p.userId===userId).map(p=>({...p,outcome:outcome(p,matches.find(m=>m.id===p.matchId))}))}:null,now};
+}
+export function preparePrediction(data,userId,request,now=Date.now()){
+  const matches=matchesOf(buildBracket(data.teams,data.matches)),m=matches.find(x=>x.id===request.matchId),predictions=data.predictions||[];
+  if(!data.users.some(u=>u.id===userId))throw Error('Sign in first.');
+  if(!isOpen(m,now))throw Error('Predictions for this match are closed.');
+  if(![m.a,m.b].includes(request.teamId))throw Error('Choose a team in this match.');
+  if(predictions.some(p=>p.userId===userId&&p.matchId===m.id&&validPick(p,m)))throw Error('You already have a pick for this match.');
+  const balance=balanceFor(userId,predictions,matches),stake=request.stake==='all'?balance:Number(request.stake);
+  if(!Number.isInteger(stake)||stake<=0||stake>balance||(![50,100,250].includes(stake)&&request.stake!=='all'))throw Error('Choose a valid stake within your available RP.');
+  const multiplier=oddsFor(m,predictions)[request.teamId];
+  if(Number(request.multiplier)!==multiplier)throw Error('The multiplier changed. Review the updated offer and try again.');
+  return {userId,matchId:m.id,teamId:request.teamId,teamA:m.a,teamB:m.b,stake,multiplier,createdAt:new Date(now).toISOString()};
+}
