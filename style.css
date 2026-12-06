@@ -7,13 +7,14 @@
 
 /* Dark court surfaces — one palette for Teams, Matches, Predict and Rankings.
    Cream remains an ink color rather than a large card fill. */
+
 :root{
-  --card-surface:#22252b;
-  --card-inset:#191c22;
-  --card-hover:#2b3039;
-  --card-ink:#ede8dc;
-  --card-muted:#b9bec8;
-  --card-line:#ede8dc24;
+  --card-surface:#1C315E;
+  --card-inset:#16284D;
+  --card-hover:#25407A;
+  --card-ink:#EDE8DC;
+  --card-muted:#C8D5F0;
+  --card-line:#86A6E055;
 }
 .team-card,.lane-paper,.pick-team,.ticket,.ranking-panel{
   background:var(--card-surface);
