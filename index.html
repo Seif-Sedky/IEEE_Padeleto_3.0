@@ -1,3 +1,35 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#17469e"><meta name="description" content="PADELETO — IEEE GUC Student Branch padel tournament. Teams, fixtures, live scores and Rally Points."><title>PADELETO — The Arena</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Anton&family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"></head>
-<body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="#arena" aria-label="PADELETO arena"><span class="brand-mark" aria-hidden="true"></span><span>PADELETO<small>IEEE GUC SB / 2026</small></span></a><button id="account" class="account" type="button">SIGN IN <span aria-hidden="true">↗</span></button></header><nav id="nav" class="court-nav" aria-label="Main navigation"></nav><main id="main" tabindex="-1"></main><footer><div>PADELETO<span> / 11.12.26</span></div><p>IEEE GUC Student Branch · Cairo, Egypt</p><p>Rally Points are fictional and have no cash value.</p></footer><dialog id="dialog"><div id="dialog-content"></div></dialog><div id="toast" role="status" aria-live="polite"></div><svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="8" result="noise"/><feDisplacementMap in="SourceGraphic" in2="noise" scale="3" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg><script type="module" src="js/app.js"></script></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#161616"><meta name="description" content="PADELETO — IEEE GUC Student Branch padel tournament. Teams, fixtures, live scores and Rally Points."><title>PADELETO — The Arena</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Anton&family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link id="theme-dark-css" rel="stylesheet" href="style.css" media="all"><link id="theme-blue-css" rel="stylesheet" href="style-blue.css" media="not all"><style>
+.top{gap:8px;flex-wrap:wrap}.header-actions{display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}.theme-toggle{display:grid;place-items:center;min-width:44px;min-height:44px;padding:8px;background:transparent;color:var(--paper);border:1px solid currentColor;flex:none}.theme-toggle:hover{color:var(--yellow)}.theme-toggle svg{display:block;width:24px;height:24px}.theme-toggle .theme-swatch{fill:#1f4fbf}.theme-toggle .theme-dark{fill:#161616}.theme-toggle .theme-ring{stroke:currentColor;fill:none;stroke-width:1.5}.theme-toggle .theme-marker{fill:var(--yellow)}html[data-theme="blue"] .theme-marker{transform:translateX(10px)}.header-actions .account{min-height:44px}@media(max-width:359px){.top{gap:5px}.header-actions{gap:4px}.theme-toggle{padding:5px}.brand{gap:6px}.header-actions .account{padding:7px 8px}}
+</style><script>
+(function () {
+  var key = 'padeleto-theme';
+  var dark = document.getElementById('theme-dark-css');
+  var blue = document.getElementById('theme-blue-css');
+  var current = 'dark';
+  try { if (localStorage.getItem(key) === 'blue') current = 'blue'; } catch (_) {}
+  function apply(theme, save) {
+    current = theme === 'blue' ? 'blue' : 'dark';
+    document.documentElement.dataset.theme = current;
+    dark.media = current === 'dark' ? 'all' : 'not all';
+    blue.media = current === 'blue' ? 'all' : 'not all';
+    document.querySelector('meta[name="theme-color"]').content = current === 'blue' ? '#1f4fbf' : '#161616';
+    var button = document.getElementById('theme-toggle');
+    if (button) {
+      button.setAttribute('aria-pressed', String(current === 'blue'));
+      button.title = current === 'blue' ? 'Switch to Night Court' : 'Switch to Cobalt Court';
+    }
+    if (save) { try { localStorage.setItem(key, current); } catch (_) {} }
+  }
+  apply(current, false);
+  document.addEventListener('DOMContentLoaded', function () {
+    var button = document.getElementById('theme-toggle');
+    apply(current, false);
+    button.addEventListener('click', function () {
+      apply(current === 'dark' ? 'blue' : 'dark', true);
+      requestAnimationFrame(function () { window.dispatchEvent(new Event('resize')); });
+    });
+  });
+})();
+</script></head>
+<body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="#arena" aria-label="PADELETO arena"><span class="brand-mark" aria-hidden="true"></span><span>PADELETO<small>IEEE GUC SB / 2026</small></span></a><div class="header-actions"><button id="theme-toggle" class="theme-toggle" type="button" aria-label="Cobalt blue theme" aria-pressed="false" title="Switch to Cobalt Court"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="theme-dark" d="M2 2h10v20H2z"/><path class="theme-swatch" d="M12 2h10v20H12z"/><rect class="theme-ring" x="2" y="2" width="20" height="20"/><path class="theme-marker" d="M4 17h6v3H4z"/></svg></button><button id="account" class="account" type="button">SIGN IN <span aria-hidden="true">↗</span></button></div></header><nav id="nav" class="court-nav" aria-label="Main navigation"></nav><main id="main" tabindex="-1"></main><footer><div>PADELETO<span> / 11.12.26</span></div><p>IEEE GUC Student Branch · Cairo, Egypt</p><p>Rally Points are fictional and have no cash value.</p></footer><dialog id="dialog"><div id="dialog-content"></div></dialog><div id="toast" role="status" aria-live="polite"></div><svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="8" result="noise"/><feDisplacementMap in="SourceGraphic" in2="noise" scale="3" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg><script type="module" src="js/app.js"></script></body></html>
