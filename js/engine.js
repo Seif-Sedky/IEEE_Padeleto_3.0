@@ -63,8 +63,9 @@ export function activeVotes(data){
 }
 export function prepareVote(data,userId,request,now=Date.now()){
   if(!userId||!(data.users||[]).some(u=>u.id===userId))throw Error('Sign in or create a free audience account first.');
-  const teamId=String(request.teamId||'');
-  if(!data.teams.some(t=>t.id===teamId&&t.name))throw Error('Choose a valid team.');
+  // An explicit empty teamId removes the user's vote. Missing/invalid IDs are rejected.
+  const teamId=request.teamId;
+  if(typeof teamId!=='string'||(teamId!==''&&!data.teams.some(t=>t.id===teamId&&t.name)))throw Error('Choose a valid team.');
   return {userId,teamId,updatedAt:new Date(now).toISOString()};
 }
 export function teamStats(teams,matches,votes=new Map()){

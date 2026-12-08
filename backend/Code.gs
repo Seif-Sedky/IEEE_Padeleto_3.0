@@ -64,8 +64,9 @@ function activeVotes(data){
 }
 function prepareVote(data,userId,request,now=Date.now()){
   if(!userId||!(data.users||[]).some(u=>u.id===userId))throw Error('Sign in or create a free audience account first.');
-  const teamId=String(request.teamId||'');
-  if(!data.teams.some(t=>t.id===teamId&&t.name))throw Error('Choose a valid team.');
+  // An explicit empty teamId removes the user's vote. Missing/invalid IDs are rejected.
+  const teamId=request.teamId;
+  if(typeof teamId!=='string'||(teamId!==''&&!data.teams.some(t=>t.id===teamId&&t.name)))throw Error('Choose a valid team.');
   return {userId,teamId,updatedAt:new Date(now).toISOString()};
 }
 function teamStats(teams,matches,votes=new Map()){
@@ -160,6 +161,7 @@ function writeVote_(vote){
  const t=tab_('Votes'),end=t.getLastRow();
  const ids=end>1?t.getRange(2,1,end-1,1).getValues():[];
  const matches=[];ids.forEach((r,i)=>{if(String(r[0])===vote.userId)matches.push(i+2);});
+ if(vote.teamId===''){for(const n of matches.reverse())t.deleteRow(n);return;}
  const row=SHEET_TABS.Votes.map(k=>vote[k]);
  if(!matches.length)t.appendRow(row);else{
   t.getRange(matches[0],1,1,row.length).setValues([row]);
@@ -180,6 +182,6 @@ function reply_(obj){return ContentService.createTextOutput(JSON.stringify(obj))
 function doGet(){try{return reply_({ok:true,state:makeState(data_())});}catch(e){return reply_({ok:false,error:'Tournament data unavailable.'});}}
 function doPost(e){let lock;try{const raw=e?.postData?.contents||'';if(raw.length>10000)throw Error('Request too large.');const p=JSON.parse(raw||'{}');if(p.action==='state')return reply_({ok:true,state:makeState(data_(),userId_(p.token))});
  if(!['login','predict','vote'].includes(p.action))throw Error('Unknown action.');lock=LockService.getScriptLock();lock.waitLock(15000);const data=data_();let result;
- if(p.action==='login')result=login_(data,p);else if(p.action==='vote'){const id=userId_(p.token),vote=prepareVote(data,id,p);writeVote_(vote);data.votes=data.votes.filter(v=>v.userId!==id);data.votes.push(vote);result={state:makeState(data,id)};}else{const id=userId_(p.token);const pick=preparePrediction(data,id,p);append_('Predictions',pick);data.predictions.push(pick);result={state:makeState(data,id)};}
+ if(p.action==='login')result=login_(data,p);else if(p.action==='vote'){const id=userId_(p.token),vote=prepareVote(data,id,p);writeVote_(vote);data.votes=data.votes.filter(v=>v.userId!==id);if(vote.teamId)data.votes.push(vote);result={state:makeState(data,id)};}else{const id=userId_(p.token);const pick=preparePrediction(data,id,p);append_('Predictions',pick);data.predictions.push(pick);result={state:makeState(data,id)};}
  SpreadsheetApp.flush();return reply_({ok:true,...result});
  }catch(e){console.error(e);return reply_({ok:false,error:String(e.message||'Request failed.').slice(0,200)});}finally{if(lock&&lock.hasLock())lock.releaseLock();}}
