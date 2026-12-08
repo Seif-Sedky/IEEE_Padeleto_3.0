@@ -24,3 +24,6 @@ Predictions,teamB,T4,Participant snapshot
 Predictions,stake,100,RP
 Predictions,multiplier,2,Locked multiplier
 Predictions,createdAt,2026-12-06T10:00:00Z,Server timestamp
+Votes,userId,fan,App managed one row per audience account
+Votes,teamId,T1,Selected favorite team
+Votes,updatedAt,2026-12-06T10:00:00Z,Server timestamp

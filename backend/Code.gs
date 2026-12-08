@@ -52,18 +52,35 @@ function balanceFor(userId,predictions,matches){
     return rp+(status==='void'?0:-Number(p.stake)+(status==='won'?Math.floor(Number(p.stake)*Number(p.multiplier)):0));
   },INITIAL_RP);
 }
-function teamStats(teams,matches,predictions){
+// One active vote per valid audience account, independent of match picks.
+function activeVotes(data){
+  const users=new Set((data.users||[]).map(u=>u.id));
+  const teams=new Set((data.teams||[]).filter(t=>t.id&&t.name).map(t=>t.id));
+  const votes=new Map();
+  for(const v of data.votes||[]){
+    if(users.has(v.userId)&&teams.has(v.teamId))votes.set(v.userId,v.teamId);
+  }
+  return votes;
+}
+function prepareVote(data,userId,request,now=Date.now()){
+  if(!userId||!(data.users||[]).some(u=>u.id===userId))throw Error('Sign in or create a free audience account first.');
+  const teamId=String(request.teamId||'');
+  if(!data.teams.some(t=>t.id===teamId&&t.name))throw Error('Choose a valid team.');
+  return {userId,teamId,updatedAt:new Date(now).toISOString()};
+}
+function teamStats(teams,matches,votes=new Map()){
+  const totals=new Map();for(const id of votes.values())totals.set(id,(totals.get(id)||0)+1);
   return teams.map(t=>{
     const played=matches.filter(m=>m.status==='completed'&&(m.a===t.id||m.b===t.id));
     const wins=played.filter(m=>m.winner===t.id).length;
     const scored=played.reduce((s,m)=>s+(m.a===t.id?m.scoreA:m.scoreB),0), conceded=played.reduce((s,m)=>s+(m.a===t.id?m.scoreB:m.scoreA),0);
-    const popularity=predictions.filter(p=>p.teamId===t.id&&validPick(p,matches.find(m=>m.id===p.matchId))).length;
+    const popularity=totals.get(t.id)||0;
     return {...t,wins,losses:played.length-wins,scored,conceded,diff:scored-conceded,popularity,next:matches.find(m=>['upcoming','live'].includes(m.status)&&(m.a===t.id||m.b===t.id))||null};
   });
 }
 function makeState(data,userId='',now=Date.now()){
-  const rounds=buildBracket(data.teams,data.matches),matches=matchesOf(rounds),predictions=data.predictions||[],users=data.users||[];
-  return {rounds,matches:matches.map(m=>({...m,odds:oddsFor(m,predictions),open:isOpen(m,now)})),teams:teamStats(data.teams,matches,predictions),rankings:users.map(u=>({nickname:u.nickname,rp:balanceFor(u.id,predictions,matches)})).sort((a,b)=>b.rp-a.rp||a.nickname.localeCompare(b.nickname)),me:users.some(u=>u.id===userId)?{nickname:users.find(u=>u.id===userId).nickname,rp:balanceFor(userId,predictions,matches),picks:predictions.filter(p=>p.userId===userId).map(p=>({...p,outcome:outcome(p,matches.find(m=>m.id===p.matchId))}))}:null,now};
+  const rounds=buildBracket(data.teams,data.matches),matches=matchesOf(rounds),predictions=data.predictions||[],users=data.users||[],votes=activeVotes(data);
+  return {rounds,matches:matches.map(m=>({...m,odds:oddsFor(m,predictions),open:isOpen(m,now)})),teams:teamStats(data.teams,matches,votes),voteCount:votes.size,rankings:users.map(u=>({nickname:u.nickname,rp:balanceFor(u.id,predictions,matches)})).sort((a,b)=>b.rp-a.rp||a.nickname.localeCompare(b.nickname)),me:users.some(u=>u.id===userId)?{nickname:users.find(u=>u.id===userId).nickname,favoriteTeamId:votes.get(userId)||'',rp:balanceFor(userId,predictions,matches),picks:predictions.filter(p=>p.userId===userId).map(p=>({...p,outcome:outcome(p,matches.find(m=>m.id===p.matchId))}))}:null,now};
 }
 function preparePrediction(data,userId,request,now=Date.now()){
   const matches=matchesOf(buildBracket(data.teams,data.matches)),m=matches.find(x=>x.id===request.matchId),predictions=data.predictions||[];
@@ -103,15 +120,16 @@ const SHEET_TABS = {
   Teams: ['id','seed','name','player1','committee1','player2','committee2'],
   Matches: ['id','court','start','status','scoreA','scoreB'],
   Users: ['id','nickname','salt','pinHash'],
-  Predictions: ['userId','matchId','teamId','teamA','teamB','stake','multiplier','createdAt']
+  Predictions: ['userId','matchId','teamId','teamA','teamB','stake','multiplier','createdAt'],
+  Votes: ['userId','teamId','updatedAt']
 };
 const PROP = PropertiesService.getScriptProperties();
-function onOpen(){SpreadsheetApp.getUi().createMenu('PADELETO').addItem('Set up tournament','setupTournament').addItem('Sync match rows','syncMatches').addToUi();}
+function onOpen(){SpreadsheetApp.getUi().createMenu('PADELETO').addItem('Set up tournament','setupTournament').addItem('Sync match rows','syncMatches').addItem('Set up crowd voting','setupVoting').addToUi();}
 function sheet_(){const id=PROP.getProperty('SHEET_ID');if(!id)throw Error('Run setupTournament in the bound spreadsheet first.');return SpreadsheetApp.openById(id);}
 function tab_(name){const s=sheet_().getSheetByName(name);if(!s)throw Error('Missing tab: '+name);return s;}
 function rows_(name){const s=tab_(name),end=s.getLastRow();if(end<2)return [];const headers=SHEET_TABS[name];const actual=s.getRange(1,1,1,headers.length).getValues()[0];if(headers.some((x,i)=>actual[i]!==x))throw Error('Unexpected columns in '+name);return s.getRange(2,1,end-1,headers.length).getValues().filter(r=>r[0]!==''&&r[0]!=null).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i] instanceof Date?r[i].toISOString():r[i]])));}
 function append_(name,obj){const s=tab_(name);s.appendRow(SHEET_TABS[name].map(k=>obj[k]??''));}
-function data_(){return {teams:rows_('Teams').map(t=>({...t,id:String(t.id)})),matches:rows_('Matches'),users:rows_('Users').map(u=>({...u,id:String(u.id),nickname:String(u.nickname)})),predictions:rows_('Predictions').map(p=>({...p,userId:String(p.userId),teamId:String(p.teamId),teamA:String(p.teamA),teamB:String(p.teamB)}))};}
+function data_(){return {votes:rows_('Votes').map(v=>({...v,userId:String(v.userId),teamId:String(v.teamId)})),teams:rows_('Teams').map(t=>({...t,id:String(t.id)})),matches:rows_('Matches'),users:rows_('Users').map(u=>({...u,id:String(u.id),nickname:String(u.nickname)})),predictions:rows_('Predictions').map(p=>({...p,userId:String(p.userId),teamId:String(p.teamId),teamA:String(p.teamA),teamB:String(p.teamB)}))};}
 function setupTournament(){
  const s=SpreadsheetApp.getActiveSpreadsheet();if(!s)throw Error('Open Apps Script from the target Google Sheet.');
  PROP.setProperty('SHEET_ID',s.getId());if(!PROP.getProperty('SECRET'))PROP.setProperty('SECRET',Utilities.getUuid()+Utilities.getUuid());
@@ -125,7 +143,28 @@ function setupTournament(){
  const m=s.getSheetByName('Matches');m.getRange('C2:C').setNumberFormat('@');m.getRange('D2:D').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['upcoming','live','completed'],true).setAllowInvalid(false).build());
  // No sample scores in production: Q1's completed result is a local fixture only.
  if(m.getLastRow()<2){const values=MATCHES.map(x=>[x.id,x.court,x.start,'upcoming','','']);m.getRange(2,1,values.length,6).setValues(values);}
+ setupVoting();
  syncMatches();
+}
+// Safe migration: creates only the Votes tab, never resets existing tournament data.
+function setupVoting(){
+ const lock=LockService.getScriptLock();lock.waitLock(15000);try{
+ const sheet=sheet_();let t=sheet.getSheetByName('Votes');if(!t)t=sheet.insertSheet('Votes');
+ const headers=SHEET_TABS.Votes;
+ if(t.getLastRow()===0){t.getRange(1,1,1,headers.length).setValues([headers]).setBackground('#1f4fbf').setFontColor('#ede8dc').setFontWeight('bold');t.setFrozenRows(1);}
+ if(headers.some((h,i)=>t.getRange(1,1,1,headers.length).getValues()[0][i]!==h))throw Error('Unexpected columns in Votes.');
+ t.getRange('A2:C').setNumberFormat('@');t.autoResizeColumns(1,headers.length);SpreadsheetApp.flush();
+ }finally{lock.releaseLock();}
+}
+function writeVote_(vote){
+ const t=tab_('Votes'),end=t.getLastRow();
+ const ids=end>1?t.getRange(2,1,end-1,1).getValues():[];
+ const matches=[];ids.forEach((r,i)=>{if(String(r[0])===vote.userId)matches.push(i+2);});
+ const row=SHEET_TABS.Votes.map(k=>vote[k]);
+ if(!matches.length)t.appendRow(row);else{
+  t.getRange(matches[0],1,1,row.length).setValues([row]);
+  for(const n of matches.slice(1).reverse())t.deleteRow(n);
+ }
 }
 function syncMatches(){const lock=LockService.getScriptLock();lock.waitLock(15000);try{const teams=rows_('Teams').map(t=>({...t,id:String(t.id)})),existing=rows_('Matches'),ids=new Set(existing.map(m=>String(m.id)));const all=matchesOf(buildBracket(teams,existing));for(const m of all){if(!ids.has(m.id))append_('Matches',{id:m.id,court:m.court,start:'',status:'upcoming',scoreA:'',scoreB:''});}SpreadsheetApp.flush();}finally{lock.releaseLock();}}
 function secret_(){const s=PROP.getProperty('SECRET');if(!s)throw Error('Server not configured.');return s;}
@@ -140,7 +179,7 @@ function login_(data,p){const nickname=String(p.nickname||'').trim(),pin=String(
 function reply_(obj){return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);}
 function doGet(){try{return reply_({ok:true,state:makeState(data_())});}catch(e){return reply_({ok:false,error:'Tournament data unavailable.'});}}
 function doPost(e){let lock;try{const raw=e?.postData?.contents||'';if(raw.length>10000)throw Error('Request too large.');const p=JSON.parse(raw||'{}');if(p.action==='state')return reply_({ok:true,state:makeState(data_(),userId_(p.token))});
- if(!['login','predict'].includes(p.action))throw Error('Unknown action.');lock=LockService.getScriptLock();lock.waitLock(15000);const data=data_();let result;
- if(p.action==='login')result=login_(data,p);else{const id=userId_(p.token);const pick=preparePrediction(data,id,p);append_('Predictions',pick);data.predictions.push(pick);result={state:makeState(data,id)};}
+ if(!['login','predict','vote'].includes(p.action))throw Error('Unknown action.');lock=LockService.getScriptLock();lock.waitLock(15000);const data=data_();let result;
+ if(p.action==='login')result=login_(data,p);else if(p.action==='vote'){const id=userId_(p.token),vote=prepareVote(data,id,p);writeVote_(vote);data.votes=data.votes.filter(v=>v.userId!==id);data.votes.push(vote);result={state:makeState(data,id)};}else{const id=userId_(p.token);const pick=preparePrediction(data,id,p);append_('Predictions',pick);data.predictions.push(pick);result={state:makeState(data,id)};}
  SpreadsheetApp.flush();return reply_({ok:true,...result});
  }catch(e){console.error(e);return reply_({ok:false,error:String(e.message||'Request failed.').slice(0,200)});}finally{if(lock&&lock.hasLock())lock.releaseLock();}}

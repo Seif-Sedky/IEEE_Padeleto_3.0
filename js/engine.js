@@ -51,18 +51,35 @@ export function balanceFor(userId,predictions,matches){
     return rp+(status==='void'?0:-Number(p.stake)+(status==='won'?Math.floor(Number(p.stake)*Number(p.multiplier)):0));
   },INITIAL_RP);
 }
-export function teamStats(teams,matches,predictions){
+// One active vote per valid audience account, independent of match picks.
+export function activeVotes(data){
+  const users=new Set((data.users||[]).map(u=>u.id));
+  const teams=new Set((data.teams||[]).filter(t=>t.id&&t.name).map(t=>t.id));
+  const votes=new Map();
+  for(const v of data.votes||[]){
+    if(users.has(v.userId)&&teams.has(v.teamId))votes.set(v.userId,v.teamId);
+  }
+  return votes;
+}
+export function prepareVote(data,userId,request,now=Date.now()){
+  if(!userId||!(data.users||[]).some(u=>u.id===userId))throw Error('Sign in or create a free audience account first.');
+  const teamId=String(request.teamId||'');
+  if(!data.teams.some(t=>t.id===teamId&&t.name))throw Error('Choose a valid team.');
+  return {userId,teamId,updatedAt:new Date(now).toISOString()};
+}
+export function teamStats(teams,matches,votes=new Map()){
+  const totals=new Map();for(const id of votes.values())totals.set(id,(totals.get(id)||0)+1);
   return teams.map(t=>{
     const played=matches.filter(m=>m.status==='completed'&&(m.a===t.id||m.b===t.id));
     const wins=played.filter(m=>m.winner===t.id).length;
     const scored=played.reduce((s,m)=>s+(m.a===t.id?m.scoreA:m.scoreB),0), conceded=played.reduce((s,m)=>s+(m.a===t.id?m.scoreB:m.scoreA),0);
-    const popularity=predictions.filter(p=>p.teamId===t.id&&validPick(p,matches.find(m=>m.id===p.matchId))).length;
+    const popularity=totals.get(t.id)||0;
     return {...t,wins,losses:played.length-wins,scored,conceded,diff:scored-conceded,popularity,next:matches.find(m=>['upcoming','live'].includes(m.status)&&(m.a===t.id||m.b===t.id))||null};
   });
 }
 export function makeState(data,userId='',now=Date.now()){
-  const rounds=buildBracket(data.teams,data.matches),matches=matchesOf(rounds),predictions=data.predictions||[],users=data.users||[];
-  return {rounds,matches:matches.map(m=>({...m,odds:oddsFor(m,predictions),open:isOpen(m,now)})),teams:teamStats(data.teams,matches,predictions),rankings:users.map(u=>({nickname:u.nickname,rp:balanceFor(u.id,predictions,matches)})).sort((a,b)=>b.rp-a.rp||a.nickname.localeCompare(b.nickname)),me:users.some(u=>u.id===userId)?{nickname:users.find(u=>u.id===userId).nickname,rp:balanceFor(userId,predictions,matches),picks:predictions.filter(p=>p.userId===userId).map(p=>({...p,outcome:outcome(p,matches.find(m=>m.id===p.matchId))}))}:null,now};
+  const rounds=buildBracket(data.teams,data.matches),matches=matchesOf(rounds),predictions=data.predictions||[],users=data.users||[],votes=activeVotes(data);
+  return {rounds,matches:matches.map(m=>({...m,odds:oddsFor(m,predictions),open:isOpen(m,now)})),teams:teamStats(data.teams,matches,votes),voteCount:votes.size,rankings:users.map(u=>({nickname:u.nickname,rp:balanceFor(u.id,predictions,matches)})).sort((a,b)=>b.rp-a.rp||a.nickname.localeCompare(b.nickname)),me:users.some(u=>u.id===userId)?{nickname:users.find(u=>u.id===userId).nickname,favoriteTeamId:votes.get(userId)||'',rp:balanceFor(userId,predictions,matches),picks:predictions.filter(p=>p.userId===userId).map(p=>({...p,outcome:outcome(p,matches.find(m=>m.id===p.matchId))}))}:null,now};
 }
 export function preparePrediction(data,userId,request,now=Date.now()){
   const matches=matchesOf(buildBracket(data.teams,data.matches)),m=matches.find(x=>x.id===request.matchId),predictions=data.predictions||[];
