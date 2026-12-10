@@ -1,7 +1,7 @@
 import {CONFIG} from './config.js';
-import {TEAMS,MATCHES} from './seed.js';
-import {makeState,preparePrediction,prepareVote} from './engine.js?v=crowd2';
-const KEY='padeleto-local-v1', SESSION='padeleto-session-'+(CONFIG.mock?'local':'remote');
+import {TEAMS,MATCHES} from './seed.js?v=podium1';
+import {makeState,preparePrediction,prepareVote} from './engine.js?v=podium1';
+const KEY='padeleto-local-podium-v1', SESSION='padeleto-session-'+(CONFIG.mock?'local':'remote');
 export const session={get:()=>sessionStorage.getItem(SESSION)||'',set:t=>t?sessionStorage.setItem(SESSION,t):sessionStorage.removeItem(SESSION)};
 function localData(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d)return d;}catch{} return {teams:TEAMS,matches:MATCHES,users:[],predictions:[],votes:[]};}
 function save(d){localStorage.setItem(KEY,JSON.stringify(d));}

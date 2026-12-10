@@ -2,6 +2,18 @@
 export const INITIAL_RP = 1000;
 export function roundName(size) { return ({2:'Final',4:'Semifinals',8:'Quarterfinals'})[size] || `Round of ${size}`; }
 export function matchPrefix(size) { return ({2:'F',4:'S',8:'Q'})[size] || `R${size}-`; }
+// Match IDs and team IDs are stable. P3 uses the losers of S1 and S2.
+function makeMatch({id,round,roundName,a,b,sources,raw={},autoBye=false,defaultCourt=1,sourceResult='winner'}) {
+  let status=['live','completed'].includes(String(raw.status).toLowerCase())?String(raw.status).toLowerCase():'upcoming';
+  const validScore=x=>x!==''&&x!==null&&x!==undefined&&Number.isInteger(Number(x))&&Number(x)>=0;
+  const sa=validScore(raw.scoreA)?Number(raw.scoreA):null, sb=validScore(raw.scoreB)?Number(raw.scoreB):null;
+  if(!a||!b||status==='completed'&&(sa===null||sb===null||sa===sb))status='upcoming';
+  if(autoBye)status='bye';
+  const winner=autoBye?(a||b):status==='completed'?(sa>sb?a:b):null;
+  const start=String(raw.start||'').trim().replace(/^'/,'');
+  return {id,round,roundName,a:a||null,b:b||null,sources,sourceResult,winner,status,scoreA:a&&b?sa:null,scoreB:a&&b?sb:null,court:Number(raw.court)||defaultCourt,start};
+}
+export function completedLoser(m){return m?.status==='completed'&&m.a&&m.b&&(m.winner===m.a||m.winner===m.b)?(m.winner===m.a?m.b:m.a):null;}
 export function buildBracket(teams, rows=[]) {
   const ordered = [...teams].filter(t=>t.id && t.name).sort((a,b)=>Number(a.seed)-Number(b.seed)||String(a.id).localeCompare(String(b.id)));
   if(ordered.length<2) return [];
@@ -18,20 +30,23 @@ export function buildBracket(teams, rows=[]) {
       const id=matchPrefix(n)+(i+1), raw=input.get(id)||{}, previous=rounds[ri-1]?.matches;
       const sources=ri?[previous[2*i].id,previous[2*i+1].id]:[];
       const a=ri?previous[2*i].winner:slots[2*i], b=ri?previous[2*i+1].winner:slots[2*i+1];
-      let status=['live','completed'].includes(String(raw.status).toLowerCase())?String(raw.status).toLowerCase():'upcoming';
-      const validScore=x=>x!==''&&x!==null&&x!==undefined&&Number.isInteger(Number(x))&&Number(x)>=0;
-      const sa=validScore(raw.scoreA)?Number(raw.scoreA):null, sb=validScore(raw.scoreB)?Number(raw.scoreB):null;
-      const autoBye=ri===0&&Boolean(a)!==Boolean(b);
-      if(!a||!b||status==='completed'&&(sa===null||sb===null||sa===sb)) status='upcoming';
-      if(autoBye) status='bye';
-      const winner=autoBye?(a||b):status==='completed'?(sa>sb?a:b):null;
-      matches.push({id,round:ri,roundName:roundName(n),a:a||null,b:b||null,sources,winner,status,scoreA:a&&b?sa:null,scoreB:a&&b?sb:null,court:Number(raw.court)||((i%2)+1),start:raw.start||''});
+      matches.push(makeMatch({id,round:ri,roundName:roundName(n),a,b,sources,raw,autoBye:ri===0&&Boolean(a)!==Boolean(b),defaultCourt:i%3+1}));
     }
     rounds.push({name:roundName(n),matches});
   }
+  // Keep the playoff outside the elimination rounds so its winner never feeds F1.
+  if(ordered.length>=4){
+    const semifinals=rounds[rounds.length-2].matches;
+    rounds[rounds.length-1].placement=makeMatch({id:'P3',round:rounds.length-1,roundName:'Third-place playoff',a:completedLoser(semifinals[0]),b:completedLoser(semifinals[1]),sources:semifinals.map(m=>m.id),sourceResult:'loser',raw:input.get('P3')||{},defaultCourt:1});
+  }
   return rounds;
 }
-export function matchesOf(rounds){return rounds.flatMap(r=>r.matches);}
+export function matchesOf(rounds){return rounds.flatMap(r=>r.placement?[...r.matches,r.placement]:r.matches);}
+export function podiumFor(matches=[]){
+  const final=matches.find(m=>m.id==='F1'),bronze=matches.find(m=>m.id==='P3');
+  const silver=completedLoser(final),fourth=completedLoser(bronze);
+  return {first:silver?final.winner:null,second:silver,third:fourth?bronze.winner:null,fourth};
+}
 export function isOpen(match, now=Date.now()) {return !!(match&&match.a&&match.b&&match.status==='upcoming'&&Number.isFinite(Date.parse(match.start))&&now<Date.parse(match.start));}
 export function validPick(p,m){return !!m&&((p.teamA===m.a&&p.teamB===m.b)||(p.teamA===m.b&&p.teamB===m.a))&&(p.teamId===m.a||p.teamId===m.b);}
 export function oddsFor(match, predictions){
