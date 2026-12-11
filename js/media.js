@@ -5,7 +5,7 @@ export const TEAM_PHOTOS = {
   T1: 'assets/teams/T1.jpeg',
   //T2: 'assets/teams/T2.jpeg',
   T3: 'assets/teams/T3.jpeg',
-  //T4: 'assets/teams/T4.jpeg',
+  T4: 'assets/teams/T4.jpeg',
   //T5: 'assets/teams/T5.jpeg',
   T6: 'assets/teams/T6.jpeg',
   T7: 'assets/teams/T7.jpeg',
