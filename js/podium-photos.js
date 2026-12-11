@@ -2,9 +2,9 @@
 // Placements are determined automatically from F1 and P3, not by team ID.
 // Leave any path blank to show that medalist's normal team photo or pixel emblem.
 export const PODIUM_PHOTOS = {
-  gold: '',   // 'assets/podium/gold.webp'
-  silver: '', // 'assets/podium/silver.webp'
-  bronze: '', // 'assets/podium/bronze.webp'
+  gold:   'assets/podium/gold.jpeg',
+  silver: 'assets/podium/silver.jpeg',
+  bronze: ''
 };
 
 export function podiumPhotoPath(place, photos = PODIUM_PHOTOS) {
