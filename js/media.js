@@ -23,7 +23,7 @@ export const TEAM_PHOTOS = {
 
 // Optional separate photo taken after the final. Leave blank to use the
 // winning team's existing photo, or its pixel emblem if none is available.
-export const CHAMPION_PHOTO = '';
+export const CHAMPION_PHOTO = 'assets/podium/gold.jpeg';
 // Example: 'assets/champions.webp'
 
 // The three physical courts remain visible even if no matches are assigned yet.
