@@ -2,7 +2,7 @@
 // Paths are relative to the repository root (not to this JS file).
 // Use stable IDs from the Teams sheet, not team names or seed numbers.
 export const TEAM_PHOTOS = {
-  //T1: 'assets/teams/T1.jpeg',
+  T1: 'assets/teams/T1.jpeg',
   //T2: 'assets/teams/T2.jpeg',
   T3: 'assets/teams/T3.jpeg',
   //T4: 'assets/teams/T4.jpeg',
@@ -11,12 +11,12 @@ export const TEAM_PHOTOS = {
   T7: 'assets/teams/T7.jpeg',
   T8: 'assets/teams/T8.jpeg',
   T9: 'assets/teams/T9.jpeg',
-  //T10: 'assets/teams/T10.jpeg',
+  T10: 'assets/teams/T10.jpeg',
   T11: 'assets/teams/T11.jpeg',
   T12: 'assets/teams/T12.jpeg',
   T13: 'assets/teams/T13.jpeg',
   //T14: 'assets/teams/T14.jpeg',
-  //T15: 'assets/teams/T15.jpeg',
+  T15: 'assets/teams/T15.jpeg',
   //T16: 'assets/teams/T16.jpeg',
 
 };
